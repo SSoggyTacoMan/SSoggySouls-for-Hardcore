@@ -11,6 +11,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -83,7 +84,11 @@ class DlcServicesTest {
         DlcServices.init(context);
 
         DlcServices.statsStorage().setValue("table", "key", "value");
-        assertTrue(DlcServices.statsStorage().hasValue("table", "key"));
+        DlcServices.statsStorage().saveNow();
+
+        DlcServices.init(context);
+
+        assertEquals("value", DlcServices.statsStorage().getValue("table", "key"));
     }
 
     @Test
