@@ -60,3 +60,44 @@ jobs:
           ./gradlew :neoforge:build -DonlyPlatform=neoforge --no-daemon
           ./gradlew :forge:build -DonlyPlatform=forge --no-daemon
 
+      - name: Report test coverage
+        if: always()
+        run: |
+          XML="common/build/reports/jacoco/test/jacocoTestReport.xml"
+          if [ ! -f "$XML" ]; then
+            echo "No JaCoCo report found at $XML"
+            exit 0
+          fi
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import re
+          xml = open("common/build/reports/jacoco/test/jacocoTestReport.xml").read()
+          print("## Test coverage (common module)\n")
+          print("| Counter | Covered | Missed | Coverage |")
+          print("| --- | ---: | ---: | ---: |")
+          # last block of counters before </report> holds the totals
+          tail = xml[xml.rfind('<counter type="INSTRUCTION"'):] if '<counter type="INSTRUCTION"' in xml else xml[-3000:]
+          for t, missed, covered in re.findall(r'<counter type="(INSTRUCTION|BRANCH|LINE|METHOD|CLASS|COMPLEXITY)" missed="(\d+)" covered="(\d+)"/>', tail):
+              total = int(missed) + int(covered)
+              pct = (int(covered) / total * 100) if total else 100.0
+              print(f"| {t.title()} | {covered} | {missed} | {pct:.1f}% |")
+          PY
+          # Also echo the headline line-coverage number to the log
+          python3 - <<'PY'
+          import re
+          xml = open("common/build/reports/jacoco/test/jacocoTestReport.xml").read()
+          tail = xml[xml.rfind('<counter type="INSTRUCTION"'):]
+          m = re.search(r'<counter type="LINE" missed="(\d+)" covered="(\d+)"/>', tail)
+          if m:
+              missed, covered = int(m.group(1)), int(m.group(2))
+              print(f"Line coverage: {covered/(missed+covered)*100:.1f}% ({covered}/{missed+covered} lines)")
+          PY
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jacoco-common-report
+          path: common/build/reports/jacoco/test/
+          if-no-files-found: ignore
+          retention-days: 14
+
