@@ -106,8 +106,9 @@ if kill -0 "$server" 2>/dev/null; then
 fi
 wait "$server"
 
-# Fail if the server logged any errors related to our mod
-if grep -E 'at .*org\.ssoggy|(WARN|ERROR).*(SSoggySouls|ssoggysouls)|Could not load.*SSoggySouls|Failed to load.*ssoggysouls' server.log; then
+# Fail if the server logged any errors related to our mod.
+# Match WARN/ERROR log-level tokens, not JDK WARNING: native-access notices.
+if grep -E 'at .*org\.ssoggy|(WARN|ERROR)(]|:).*(SSoggySouls|ssoggysouls)|Could not load.*SSoggySouls|Failed to load.*ssoggysouls' server.log; then
   echo "::error::$kind ${version}: the server logged a problem"
   exit 1
 fi
