@@ -153,6 +153,7 @@ jobs:
     name: Start on ${{ matrix.server }} ${{ matrix.minecraft }}
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
