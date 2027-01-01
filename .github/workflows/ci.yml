@@ -101,3 +101,92 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Locate and stage jars for boot tests
+        run: |
+          mkdir -p jars
+
+          # Paper: standard jar (exclude sources/dev/slim/etc, pick largest)
+          RAW_PAPER="$(find paper/build/libs -maxdepth 1 -name '*.jar' \
+            ! -name '*sources*' ! -name '*dev*' ! -name '*slim*' \
+            ! -name '*all*' ! -name '*original*' ! -name '*shadow*' \
+            -printf '%s %p\n' | sort -rn | head -n 1 | awk '{print $2}')"
+
+          # Fabric Loom: remapJar output has NO -dev suffix
+          RAW_FABRIC="$(find fabric/build/libs -maxdepth 1 -name '*.jar' \
+            ! -name '*-dev.jar' ! -name '*sources*' \
+            -printf '%s %p\n' | sort -rn | head -n 1 | awk '{print $2}')"
+
+          # Forge: single jar from the jar task
+          RAW_FORGE="$(find forge/build/libs -maxdepth 1 -name '*.jar' \
+            ! -name '*sources*' ! -name '*dev*' ! -name '*slim*' \
+            ! -name '*all*' ! -name '*original*' ! -name '*shadow*' \
+            -printf '%s %p\n' | sort -rn | head -n 1 | awk '{print $2}')"
+
+          # NeoForge: jarJar produces a fat jar; pick the largest
+          RAW_NEOFORGE="$(find neoforge/build/libs -maxdepth 1 -name '*.jar' \
+            ! -name '*sources*' ! -name '*dev*' ! -name '*slim*' \
+            ! -name '*all*' ! -name '*original*' ! -name '*shadow*' \
+            -printf '%s %p\n' | sort -rn | head -n 1 | awk '{print $2}')"
+
+          echo "Selected: Paper=$RAW_PAPER, Fabric=$RAW_FABRIC, Forge=$RAW_FORGE, NeoForge=$RAW_NEOFORGE"
+
+          if [ -z "$RAW_PAPER" ] || [ -z "$RAW_FABRIC" ] || [ -z "$RAW_FORGE" ] || [ -z "$RAW_NEOFORGE" ]; then
+            echo "Error: One or more jars not found!"
+            ls -lh paper/build/libs/ fabric/build/libs/ forge/build/libs/ neoforge/build/libs/ || true
+            exit 1
+          fi
+
+          cp "$RAW_PAPER"    jars/SSoggySouls-Paper.jar
+          cp "$RAW_FABRIC"   jars/SSoggySouls-Fabric.jar
+          cp "$RAW_FORGE"    jars/SSoggySouls-Forge.jar
+          cp "$RAW_NEOFORGE" jars/SSoggySouls-NeoForge.jar
+
+      - name: Upload jars for boot tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jars
+          path: jars/
+          if-no-files-found: error
+          retention-days: 7
+
+  boot:
+    name: Start on ${{ matrix.server }} ${{ matrix.minecraft }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { server: paper,    minecraft: "26.4",   java: 25 }
+          - { server: fabric,   minecraft: "26.4",   java: 25 }
+          - { server: neoforge, minecraft: "26.4",   java: 25, loader: "26.4.0.34-beta" }
+          - { server: forge,    minecraft: "26.4",   java: 25, loader: "67.0.6" }
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          problem-matcher: true
+          java-version: ${{ matrix.java }}
+          distribution: "temurin"
+
+      - name: Download jars
+        uses: actions/download-artifact@v8
+        with:
+          name: jars
+          path: jars
+
+      - name: Boot test
+        run: |
+          chmod +x .github/scripts/boot-test.sh
+          case "${{ matrix.server }}" in
+            paper)    jar="jars/SSoggySouls-Paper.jar" ;;
+            fabric)   jar="jars/SSoggySouls-Fabric.jar" ;;
+            forge)    jar="jars/SSoggySouls-Forge.jar" ;;
+            neoforge) jar="jars/SSoggySouls-NeoForge.jar" ;;
+          esac
+          .github/scripts/boot-test.sh "${{ matrix.server }}" "${{ matrix.minecraft }}" "$jar" "${{ matrix.loader }}"
